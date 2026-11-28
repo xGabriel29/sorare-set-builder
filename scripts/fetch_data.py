@@ -30,17 +30,27 @@ ODDS_SPORTS = {
     "laliga-es": "soccer_spain_la_liga",
     "ligue-1-fr": "soccer_france_ligue_one",
     "bundesliga-de": "soccer_germany_bundesliga",
+    "uefa-champions-league": "soccer_uefa_champs_league",
+    "uefa-europa-league": "soccer_uefa_europa_league",
+    "uefa-europa-conference-league": "soccer_uefa_europa_conference_league",
 }
 LEAGUE_NAME = {
     "premier-league-gb-eng": "Premier League",
     "laliga-es": "LaLiga",
     "ligue-1-fr": "Ligue 1",
     "bundesliga-de": "Bundesliga",
+    "uefa-champions-league": "Champions League",
+    "uefa-europa-league": "Liga Europa",
+    "uefa-europa-conference-league": "Conference League",
 }
+# odds do próprio Sorare (de graça, atualizadas de hora em hora; também existem para jogos passados)
+SO_ODDS = "... on FootballTeamGameStats { winOddsBasisPoints drawOddsBasisPoints loseOddsBasisPoints cleanSheetOdds }"
 # fatia de golos/assistências "a priori" por posição (regularização para quem tem poucos jogos)
 PRIOR_G = {"GK": 0.0, "DF": 0.04, "MD": 0.08, "FW": 0.20}
 PRIOR_A = {"GK": 0.0, "DF": 0.06, "MD": 0.12, "FW": 0.10}
 PRIOR_K = 4.0
+PFULL = {"GK": 0.97, "DF": 0.85, "MD": 0.70, "FW": 0.62}   # "a priori": % de jogos completos como titular
+PEN_SHARE = 0.78   # fração de penáltis convertidos (para separar golos de penálti dos outros)
 
 # Grupos de ações All-Around. Cada grupo é ajustado pelo que o adversário permite:
 #   pass  passes (certos, falhados, longos)                      -> passes que o adversário permite
@@ -114,20 +124,20 @@ def fetch_games(set_slug, days):
     for i in range(0, days, 2):
         a, b = now + timedelta(days=i), now + timedelta(days=i + 2)
         parts.append(f'w{i}: competitionGames(fromDate:"{iso(a)}", toDate:"{iso(b)}") {{ competition{{ slug }} '
-                     f'games {{ ... on Game {{ id date statusTyped homeTeam{{ {team} }} awayTeam{{ {team} }} }} }} }}')
+                     f'games {{ ... on Game {{ id date statusTyped homeTeam{{ {team} }} awayTeam{{ {team} }} '
+                     f'homeStats{{ {SO_ODDS} }} awayStats{{ {SO_ODDS} }} }} }} }}')
     q = '{ cardSet { cardSet(slug:"%s", sport:FOOTBALL) { %s } } }' % (set_slug, " ".join(parts))
     d = gql(q)["cardSet"]["cardSet"]
     games = {}
     for win in d.values():
         for cg in win:
             lg = cg["competition"]["slug"]
-            if lg not in ODDS_SPORTS:
-                continue
             for g in cg["games"]:
                 if not g or g.get("statusTyped") != "scheduled" or not g.get("homeTeam") or not g.get("awayTeam"):
                     continue
                 games[g["id"]] = {
-                    "id": g["id"], "t": g["date"], "lg": LEAGUE_NAME[lg], "lgSlug": lg,
+                    "id": g["id"], "t": g["date"], "lg": LEAGUE_NAME.get(lg, lg), "lgSlug": lg,
+                    "so": sorare_odds(g),
                     "home": {"s": g["homeTeam"]["slug"], "n": g["homeTeam"]["name"],
                              "sn": g["homeTeam"].get("shortName"), "pic": short(g["homeTeam"].get("pictureUrl"))},
                     "away": {"s": g["awayTeam"]["slug"], "n": g["awayTeam"]["name"],
@@ -154,6 +164,17 @@ def fetch_lineups(games):
             if lu:
                 out[v["id"]] = lu
     return out
+
+
+def sorare_odds(g):
+    """Odds do Sorare para o jogo: probabilidades 1X2 e de baliza a zeros de cada equipa."""
+    h, a = g.get("homeStats") or {}, g.get("awayStats") or {}
+    if not h.get("winOddsBasisPoints") or not h.get("cleanSheetOdds") or not a.get("cleanSheetOdds"):
+        return None
+    w, d, l = h["winOddsBasisPoints"], h.get("drawOddsBasisPoints") or 0, h.get("loseOddsBasisPoints") or 0
+    t = (w + d + l) or 1
+    return {"pH": round(w / t, 4), "pD": round(d / t, 4), "pA": round(l / t, 4),
+            "csH": round(1 / h["cleanSheetOdds"], 4), "csA": round(1 / a["cleanSheetOdds"], 4)}
 
 
 # ---------------------------------------------------------------- Sorare: clubes (plantel + estatísticas recentes)
@@ -241,19 +262,20 @@ PQ = """query($s:[String!]){ players(slugs:$s){ ... on Player {
   anyFutureGameStats(first:2){ ... on PlayerGameStats { game{ id } footballPlayingStatusOdds{ starterOddsBasisPoints substituteOddsBasisPoints nonPlayingOddsBasisPoints reliability } } }
   a5: averageScore(type:LAST_FIVE_SO5_AVERAGE_SCORE)
   a15: averageScore(type:LAST_FIFTEEN_SO5_AVERAGE_SCORE)
-  so5Scores(last:15){ score
-    playerGameStats{ minsPlayed gameStarted goals goalAssist assistPenaltyWon anyTeam{ slug } }
-    game{ id homeGoals awayGoals homeTeam{ slug } }
+  so5Scores(last:%d){ score
+    playerGameStats{ minsPlayed gameStarted goals goalAssist assistPenaltyWon penaltyTaken setPieceTaken anyTeam{ slug } }
+    game{ id date homeGoals awayGoals homeTeam{ slug } }
     allAroundStats{ category stat statValue totalScore } }
 } } }"""
 
 
-def fetch_players(slugs):
+def fetch_players(slugs, last=15, batch=12):
     res = {}
-    for i, ch in enumerate(chunks(slugs, 12)):
+    q = PQ % last
+    for i, ch in enumerate(chunks(slugs, batch)):
         if i % 25 == 0:
-            log(f"  jogadores {i * 12}/{len(slugs)}")
-        for p in gql(PQ, {"s": ch})["players"]:
+            log(f"  jogadores {i * batch}/{len(slugs)}")
+        for p in gql(q, {"s": ch})["players"]:
             if p and p.get("slug"):
                 res[p["slug"]] = p
     return res
@@ -275,6 +297,9 @@ def summarize(p, ftp):
     st10 = sc[:10]
     starts10 = sum(1 for x in st10 if (x.get("playerGameStats") or {}).get("gameStarted"))
     g = a = expo = 0.0
+    pk = sp = 0.0
+    full = starts = 0
+    off_m, on_m, pk_games = [], [], []
     win = {"5": [defaultdict(float), 0.0], "15": [defaultdict(float), 0.0]}
     for idx, x in enumerate(sc):
         s = x.get("playerGameStats") or {}
@@ -286,8 +311,20 @@ def summarize(p, ftp):
         home = (gm.get("homeTeam") or {}).get("slug") == team
         tg = (gm.get("homeGoals") if home else gm.get("awayGoals")) or 0
         expo += tg * m / 90
-        g += s.get("goals") or 0
+        pens = s.get("penaltyTaken") or 0
+        g += max(0.0, (s.get("goals") or 0) - PEN_SHARE * pens)   # golos sem penáltis
         a += (s.get("goalAssist") or 0) + (s.get("assistPenaltyWon") or 0)
+        pk += pens
+        sp += s.get("setPieceTaken") or 0
+        pk_games.append((gm.get("id"), team, pens))
+        if s.get("gameStarted"):
+            starts += 1
+            if m >= 85:
+                full += 1
+            else:
+                off_m.append(m)
+        else:
+            on_m.append(m)
         pts = defaultdict(float)
         for st in x.get("allAroundStats") or []:
             if st["stat"] in EXCLUDE or st["stat"].startswith("clean_sheet"):
@@ -303,8 +340,11 @@ def summarize(p, ftp):
             for k, v in pts.items():
                 win[w][0][k] += v
             win[w][1] += m
-    gs = (g + PRIOR_K * PRIOR_G[pos]) / (expo + PRIOR_K)
-    as_ = (a + PRIOR_K * PRIOR_A[pos]) / (expo + PRIOR_K)
+    mins_all = win["15"][1]
+    sp90 = sp / mins_all * 90 if mins_all >= 90 else 0.0
+    gs = (g + PRIOR_K * PRIOR_G[pos]) / (expo * 0.9 + PRIOR_K)
+    # quem bate bolas paradas (cantos/livres) tem mais assistências "a priori"
+    as_ = (a + PRIOR_K * PRIOR_A[pos] * (1 + min(sp90, 6) / 4)) / (expo + PRIOR_K)
     odds = {}
     for f in p.get("anyFutureGameStats") or []:
         if f and f.get("game") and f.get("footballPlayingStatusOdds"):
@@ -317,6 +357,11 @@ def summarize(p, ftp):
         "l5": last5, "a5": rnd(p.get("a5")), "a15": rnd(p.get("a15")),
         "sr": round(starts10 / len(st10), 2) if st10 else 0, "gp": len(st10), "min15": int(win["15"][1]),
         "gs": round(gs, 3), "as": round(as_, 3), "odds": odds,
+        # minutos: % de jogos completos como titular, minuto médio de saída, minutos médios ao entrar
+        "mi": [round((full + 2 * PFULL[pos]) / (starts + 2), 2),
+               round(sum(off_m) / len(off_m)) if off_m else None,
+               round(sum(on_m) / len(on_m)) if on_m else None, starts],
+        "sp": round(sp90, 1), "_pk": pk, "_pkg": pk_games,
         "_win": win,
     }
 
@@ -336,6 +381,19 @@ def finalize_rates(players):
         p["m5"] = int(p["_win"]["5"][1])
         del p["_win"]
     return {pos: [round(prior[pos][k], 2) for k in GROUPS] for pos in prior}
+
+
+def pen_shares(players):
+    """Fração dos penáltis da equipa que cada jogador bate, nos jogos em que esteve em campo."""
+    per_game = defaultdict(float)
+    for p in players:
+        for gid, team, pens in p["_pkg"]:
+            per_game[(gid, team)] += pens
+    for p in players:
+        own = sum(x[2] for x in p["_pkg"])
+        tot = sum(per_game[(gid, team)] for gid, team, _ in p["_pkg"])
+        p["pk"] = round(own / (tot + 0.5), 2) if own else 0.0
+        del p["_pkg"], p["_pk"]
 
 
 GQ = """query($u:String!,$e:String!,$after:String){ user(slug:$u){ cards(first:100, after:$after, sport:FOOTBALL, customCardEditionName:$e){
@@ -403,14 +461,18 @@ def fetch_odds(games):
     for g in games:
         by_lg.setdefault(g["lgSlug"], []).append(g)
     found = {}
+    remaining = None
     for lg, gs in by_lg.items():
+        if lg not in ODDS_SPORTS or (remaining is not None and remaining < 30):
+            continue
         url = (f"https://api.the-odds-api.com/v4/sports/{ODDS_SPORTS[lg]}/odds?apiKey={OKEY}"
                "&regions=eu&markets=h2h,totals&oddsFormat=decimal")
         try:
             with urllib.request.urlopen(urllib.request.Request(url, headers={"user-agent": "sorare-set-builder"}),
                                         timeout=60) as r:
                 events = json.load(r)
-                log(f"  odds {lg}: {len(events)} jogos · créditos restantes {r.headers.get('x-requests-remaining')}")
+                remaining = float(r.headers.get("x-requests-remaining") or 0)
+                log(f"  odds {lg}: {len(events)} jogos · créditos restantes {remaining:.0f}")
         except urllib.error.URLError as e:
             log("  odds falharam para", lg, e)
             continue
@@ -469,9 +531,11 @@ def main():
         if g["id"] in lineups:
             g["lu"] = lineups[g["id"]]
     club_league = {}
+    domestic = {"Premier League", "LaLiga", "Ligue 1", "Bundesliga"}
     for g in games:
         for k in ("home", "away"):
-            club_league[g[k]["s"]] = g["lg"]
+            if g["lg"] in domestic or g[k]["s"] not in club_league:
+                club_league[g[k]["s"]] = g["lg"]
     club_players, club_games = fetch_clubs(sorted(club_league))
     slugs = sorted({s for v in club_players.values() for s in v})
     log("Jogadores a analisar:", len(slugs))
@@ -488,6 +552,7 @@ def main():
             continue  # nunca joga: fica de fora para o ficheiro não crescer
         players.append(sm)
     priors = finalize_rates(players)
+    pen_shares(players)
     teams = team_profiles(club_games, club_league, ftp)
     log("Jogadores incluídos:", len(players), "· perfis de equipa:", len(teams))
 

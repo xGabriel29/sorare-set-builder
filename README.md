@@ -15,3 +15,12 @@ Site para escolher equipas do modo **Sorare Set** (Hot Streaks): projeção de c
 - **Galerias e bónus**: `config.json` — junta os slugs do Sorare dos teus amigos em `users` e ajusta os bónus de cada versão de carta em `editions`.
 
 Para atualizar à mão: Actions → *Atualizar dados e publicar* → *Run workflow*.
+
+## Teste com jornadas passadas (backtest)
+
+```
+SORARE_API_KEY=... python scripts/backtest.py          # constrói bt/*.json (dados "como antes" de cada janela de 48 h)
+python -m http.server 8765 &                            # serve o site localmente
+python scripts/backtest_run.py                          # auto-builder para 440 e 480 e comparação com os scores reais
+```
+Precisa de `pip install playwright && playwright install chromium`. As janelas estão no topo de `scripts/backtest.py`.

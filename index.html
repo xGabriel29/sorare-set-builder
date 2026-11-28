@@ -180,6 +180,7 @@ tr.used{opacity:.4}
 .pos.GK{background:#3b3013}.pos.DF{background:#123247}.pos.MD{background:#1d3524}.pos.FW{background:#3d1a22}
 .rar{font-family:Oswald;font-size:11px;padding:1px 7px;border-radius:10px;font-weight:600;white-space:nowrap}
 .r-STANDARD{background:#2c3440;color:#dfe5ec}.r-SHINY{background:#0f4d57;color:#8ff0fb}.r-HOLO{background:#5a2a0c;color:#ffb37a}.r-LEGENDARY{background:#4a3410;color:#ffd77a}
+.bdg{font-family:Oswald;font-size:10px;font-weight:600;padding:0 5px;border-radius:5px;background:#2a2150;color:#c9b8ff;border:1px solid #4a3b85}
 .cnt{font-family:Oswald;font-size:11px;color:var(--mut);font-weight:500}
 .pill{display:inline-block;min-width:44px;text-align:center;font-family:Oswald;font-weight:600;border-radius:12px;padding:2px 8px}
 .pill.c{background:var(--c);color:var(--ck)}
@@ -218,6 +219,8 @@ tr.used{opacity:.4}
 .brk td,.brk th{padding:5px 4px;border-bottom:1px solid #1a2431;position:static;background:none}
 .brk th{font-size:11px;color:var(--mut)}
 .brk td:not(:first-child),.brk th:not(:first-child){text-align:right;font-family:Oswald}
+.ovr{display:flex;gap:8px;margin-bottom:6px}.ovr input{width:90px}
+#drawer a{color:var(--c)}
 .opp{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:8px}
 #scrim{position:fixed;inset:0;background:#0007;z-index:55;opacity:0;pointer-events:none;transition:opacity .2s}
 #scrim.on{opacity:1;pointer-events:auto}
@@ -281,8 +284,8 @@ tr.used{opacity:.4}
           <label class="f"><span>Peso L5</span><input type="number" id="w5" min="0" max="1" step="0.1" value="0.5"></label>
           <label class="f"><span>Peso L15</span><input type="number" id="w15" min="0" max="1" step="0.1" value="0.5"></label>
           <label class="f"><span>Impacto das odds: <b class="rv" id="okv">1.0</b>×</span><input type="range" id="ok" min="0" max="2" step="0.1" value="1"></label>
-          <label class="f"><span>Impacto do adversário: <b class="rv" id="muv">1.0</b>×</span><input type="range" id="mu" min="0" max="2" step="0.1" value="1"></label>
-          <label class="f"><span>P(entrar do banco): <b class="rv" id="psv">60</b>%</span><input type="range" id="ps" min="0" max="100" step="5" value="60"></label>
+          <label class="f"><span>Impacto do adversário: <b class="rv" id="muv">0.6</b>×</span><input type="range" id="mu" min="0" max="2" step="0.1" value="0.6"></label>
+          <label class="f"><span>P(entrar do banco): <b class="rv" id="psv">35</b>%</span><input type="range" id="ps" min="0" max="100" step="5" value="35"></label>
         </div>
       </details>
     </div>
@@ -312,13 +315,17 @@ tr.used{opacity:.4}
     <summary>Como é calculada a projeção</summary>
     <ol>
       <li><b>Regras do Sorare</b> — score = Decisive Score + All-Around (0–100). Escada decisiva: −2 = 5, −1 = 15, 0 = 35, 1 = 60, 2 = 70, 3 = 80, 4 = 90, 5 = 100; do nível 1 para cima o score é garantido.</li>
-      <li><b>Odds → golos</b> — das odds 1X2 e de golos (sem margem) sai o xG de cada equipa. Cada jogo é simulado 1500 vezes, com os golos sorteados por Poisson.</li>
+      <li><b>Odds → golos</b> — das odds 1X2 e de golos (The Odds API, 1 vez por dia) e das odds do próprio Sorare (1X2 e baliza a zeros, de hora em hora) sai o xG de cada equipa; com as duas faz-se a média. Cada jogo é simulado 1500 vezes, com os golos sorteados por Poisson.</li>
       <li><b>Ações decisivas</b> — cada golo vai para um jogador em campo conforme a sua fatia dos golos/assistências da equipa nos últimos 15 jogos. GR: baliza a zeros sobe um nível, 3+ sofridos desce. Também entram penálti ganho, último homem, vermelho, erro que dá golo, etc.</li>
       <li><b>All-Around por ação</b> — a partir das ações reais do jogador no Sorare (últimos 5 e 15 jogos, por 90 minutos), separadas em grupos: passes, último terço, remates/dribles, defesa, duelos, guarda-redes e geral.</li>
       <li><b>Adversário</b> — cada grupo é ajustado ao que o adversário permite nos seus últimos 10 jogos, comparado com a média da liga: passes permitidos (passes), passes no último terço permitidos (último terço), remates permitidos (remates), volume de passe do adversário (defesa) e remates à baliza do adversário (defesas do GR). Também conta jogar em casa ou fora.</li>
       <li><b>Golos sofridos e baliza a zeros</b> — com os pontos reais do Sorare: −5 por golo ao GR, −4 ao defesa, −2 ao médio; +10 de baliza a zeros ao defesa com 60+ minutos.</li>
+      <li><b>Minutos de cada jogador</b> — do histórico real: a % de jogos completos quando é titular, o minuto a que costuma sair e quantos minutos joga quando entra do banco (o Mbappé quase nunca sai; outros saem sempre aos 60').</li>
+      <li><b>Penáltis e bolas paradas</b> — cerca de 11% dos golos são de penálti e vão para quem os bate (fração dos penáltis da equipa que o jogador bateu). Quem bate cantos e livres tem mais assistências esperadas. Na tabela: PK = bate penáltis, BP = bate bolas paradas.</li>
+      <li><b>% de titular manual</b> — no painel de cada jogador podes escrever a tua % (por exemplo, a que vês na RotoWire, FotMob ou no Sorare); fica marcada com ✎ e é usada até sair o onze oficial.</li>
       <li><b>Minutos</b> — assim que o onze oficial é anunciado (cerca de 1 hora antes), titulares ficam com 100% e quem está no banco ou fora da ficha desce para quase 0; antes disso, % do Sorare quando existe, senão estimada (marcada com *); titular joga 90' ou sai entre os 55' e os 80'; suplente entra 10 a 30 minutos.</li>
       <li><b>Correlações</b> — jogadores do mesmo jogo partilham a simulação: GR e defesas ganham juntos com a baliza a zeros, avançados sobem juntos num jogo de golos.</li>
+      <li><b>Calibração</b> — o modelo foi testado em 7 janelas passadas (3 jornadas de liga e 2 semanas europeias, 5790 casos de jogador/jogo): a projeção dos titulares acerta na média e a P(META) prevista bate com a frequência real.</li>
       <li><b>Equipa</b> — soma das 5 cartas × (1 + bónus + 50% se capitão). P(META) é a fração das simulações em que a equipa chega à meta do teu nível (escolhido em cima, igual para as 4 equipas). O auto-builder testa centenas de milhares de combinações e confirma as melhores na simulação completa.</li>
     </ol>
   </details>
@@ -364,20 +371,30 @@ const fmtD=iso=>{if(!iso)return '–';const d=new Date(iso);return pad2(d.getDat
 
 /* ---------- jogos (odds → xG) ---------- */
 const TEAMS=DATA.teams||{},GROUPS=DATA.groups||[],RULES=DATA.rules||{gc:{GK:-5,DF:-4,MD:-2,FW:0},csDF:10};
+/* xG de cada equipa: das odds da The Odds API (1X2 + golos) e/ou das odds do Sorare (1X2 + baliza a zeros); com as duas, faz-se a média */
+function xgOdds(o){
+  let L=2.7;
+  if(o.line!=null&&o.pOver!=null){let lo=.3,hi=7;for(let i=0;i<40;i++){const l=(lo+hi)/2;(pOverL(l,o.line)<o.pOver)?lo=l:hi=l}L=(lo+hi)/2}
+  let a=.05,b=.95;for(let i=0;i<40;i++){const h=(a+b)/2;(pWin(L*h,L*(1-h))<o.pH)?a=h:b=h}
+  const h=(a+b)/2;return [L*h,L*(1-h)];
+}
+const xgSo=so=>[-Math.log(clamp(so.csA*.94,.03,.9)),-Math.log(clamp(so.csH*.94,.03,.9))];
 const MATCHES=DATA.games.map(g=>{
-  const d=new Date(g.t),o=g.odds;
-  let L=2.7,ph=.45,pd=.27,pa=.28;
-  if(o){ph=o.pH;pd=o.pD;pa=o.pA;
-    if(o.line!=null&&o.pOver!=null){let lo=.3,hi=7;for(let i=0;i<40;i++){const l=(lo+hi)/2;(pOverL(l,o.line)<o.pOver)?lo=l:hi=l}L=(lo+hi)/2}}
-  let a=.05,b=.95;for(let i=0;i<40;i++){const h=(a+b)/2;(pWin(L*h,L*(1-h))<ph)?a=h:b=h}
-  const h=(a+b)/2;
-  return {id:g.id,lg:g.lg,home:g.home.sn||g.home.n,away:g.away.sn||g.away.n,hs:g.home.s,as:g.away.s,hpic:g.home.pic,apic:g.away.pic,hasOdds:!!o,lu:g.lu||null,
+  const d=new Date(g.t),o=g.odds,so=g.so;
+  let ph=.45,pd=.27,pa=.28,xs=[];
+  if(o){xs.push(xgOdds(o));ph=o.pH;pd=o.pD;pa=o.pA}
+  if(so){xs.push(xgSo(so));if(!o){ph=so.pH;pd=so.pD;pa=so.pA}}
+  if(!xs.length)xs.push(xgOdds({pH:ph}));
+  const xgH=xs.reduce((a,x)=>a+x[0],0)/xs.length,xgA=xs.reduce((a,x)=>a+x[1],0)/xs.length;
+  return {id:g.id,lg:g.lg,home:g.home.sn||g.home.n,away:g.away.sn||g.away.n,hs:g.home.s,as:g.away.s,hpic:g.home.pic,apic:g.away.pic,hasOdds:!!(o||so),lu:g.lu||null,
     t:`${d.getFullYear()}-${pad2(d.getMonth()+1)}-${pad2(d.getDate())}T${pad2(d.getHours())}:${pad2(d.getMinutes())}`,
     date:pad2(d.getDate())+'.'+pad2(d.getMonth()+1),time:pad2(d.getHours())+':'+pad2(d.getMinutes()),wd:WD[d.getDay()],
-    xgH:L*h,xgA:L*(1-h),pH:ph,pD:pd,pA:pa};
+    xgH,xgA,pH:ph,pD:pd,pA:pa};
 });
 
 /* ---------- jogadores (um registo por jogador e jogo) ---------- */
+const PFULL={GK:.97,DF:.85,MD:.7,FW:.62},PENF=.11;
+let OVR={};try{OVR=JSON.parse(localStorage.getItem('sorare-set-builder-ovr')||'{}')}catch(e){}
 const ST_PRIOR={STARTER:.85,REGULAR:.6,SUPER_SUBSTITUTE:.25,SUBSTITUTE:.12,NOT_PLAYING:.04,RETIRED:0};
 const PLAYERS=[],PBYSLUG={};
 for(const d of DATA.players){
@@ -387,19 +404,32 @@ for(const d of DATA.players){
     let pStart,pSubIn=null,src='estimada';
     if(od){pStart=od[0]/1e4;pSubIn=pStart<1?(od[1]/1e4)/(1-pStart):0;src='Sorare'}
     else{pStart=.6*(ST_PRIOR[d.ps]??.3)+.4*d.sr;if(d.inj||d.sus)pStart=Math.min(pStart,.05)}
+    const pEst=pStart,src0=src;
+    if(OVR[d.s+'@'+m.id]!=null){pStart=OVR[d.s+'@'+m.id]/100;pSubIn=null;src='manual'}
     const L=m.lu&&m.lu[home?'home':'away'];let lineup=null;
     if(L){src='Oficial';if(L.st.includes(d.s)){lineup='XI';pStart=1;pSubIn=0}else if(L.bn.includes(d.s)){lineup='Banco';pStart=0;pSubIn=.45}else{lineup='Fora';pStart=0;pSubIn=0}}
     const p={id:d.s+'@'+m.id,slug:d.s,name:d.n,pos:d.p,club:home?m.home:m.away,opp:home?m.away:m.home,oppSlug:home?m.as:m.hs,home,match:m,
-      pStart:clamp(pStart,0,1),pSubIn,src,lineup,doubt:lineup!=='XI'&&(d.inj||d.sus),inj:d.inj,sus:d.sus,last5:d.l5,l5:d.a5||0,l15:d.a15||0,
-      g5:d.g5||DATA.priors[d.p],g15:d.g15||DATA.priors[d.p],m5:d.m5||0,gs:d.gs,as:d.as,av:d.av};
+      pStart:clamp(pStart,0,1),pEst:clamp(pEst,0,1),src0,pSubIn,src,lineup,doubt:lineup!=='XI'&&(d.inj||d.sus),inj:d.inj,sus:d.sus,last5:d.l5,l5:d.a5||0,l15:d.a15||0,
+      g5:d.g5||DATA.priors[d.p],g15:d.g15||DATA.priors[d.p],m5:d.m5||0,gs:d.gs,as:d.as,av:d.av,pk:d.pk||0,sp:d.sp||0,
+      fr:d.mi?d.mi[0]:PFULL[d.p],so:d.mi&&d.mi[1]!=null?.7*d.mi[1]+.3*68:68,si:d.mi&&d.mi[2]!=null?.7*d.mi[2]+.3*20:20,starts:d.mi?d.mi[3]:0};
     PLAYERS.push(p);(PBYSLUG[d.s]=PBYSLUG[d.s]||[]).push(p);
   }
 }
 
+/* só 1 GR e 10 jogadores de campo podem ser titulares: as % estimadas de cada equipa são reduzidas se somarem mais do que isso */
+for(const m of MATCHES)for(const side of [true,false]){
+  const ps=PLAYERS.filter(p=>p.match===m&&p.home===side&&p.src==='estimada');
+  const gk=ps.filter(p=>p.pos==='GK'),of=ps.filter(p=>p.pos!=='GK');
+  const sg=gk.reduce((a,p)=>a+p.pStart,0),so=of.reduce((a,p)=>a+p.pStart,0);
+  if(sg>1)gk.forEach(p=>p.pStart/=sg);
+  if(so>10)of.forEach(p=>p.pStart*=10/so);
+}
+
 /* ---------- modelo ---------- */
-const CFG={w5:.5,w15:.5,ok:1,mu:1,pSub:.6};
+const CFG={w5:.5,w15:.5,ok:1,mu:.6,pSub:.35};
+/* calibração (teste em 7 janelas passadas, 5790 casos): encolher a forma para a média da posição e corrigir o GR */
+const SHRINK=.85,GKCAL=4;
 const LV={'-2':5,'-1':15,'0':35,'1':60,'2':70,'3':80,'4':90,'5':100};
-const PFULL={GK:.97,DF:.85,MD:.68,FW:.6};
 const RATE={GK:{p:.015,n:.03},DF:{p:.03,n:.053},MD:{p:.03,n:.027},FW:{p:.04,n:.015}};
 const AASD={GK:8,DF:9,MD:9,FW:9};
 const TK={pass:'pa',ftp:'fa',att:'sa',def:'pv',gk:'sv'};
@@ -414,7 +444,9 @@ function idxFor(p){
 }
 function prepAA(p){
   const c5=Math.min(1,p.m5/270)*CFG.w5,w=c5+CFG.w15;
-  p.rates=GROUPS.map((g,i)=>w?(c5*p.g5[i]+CFG.w15*p.g15[i])/w:p.g15[i]);
+  const pr=DATA.priors[p.pos]||p.g15;
+  p.rates=GROUPS.map((g,i)=>{const v=w?(c5*p.g5[i]+CFG.w15*p.g15[i])/w:p.g15[i];return pr[i]+SHRINK*(v-pr[i])});
+  if(p.pos==='GK')p.rates[GROUPS.indexOf('gen')]+=GKCAL;
   p.idx=idxFor(p);
   p.aaBase=p.rates.reduce((a,b)=>a+b,0);
   p.aaMu=p.rates.reduce((a,r,i)=>a+r*p.idx[i],0);
@@ -428,11 +460,13 @@ function simulateAll(){
     for(let j=0;j<NS;j++){
       const gH=poisR(xH,r),gA=poisR(xA,r);
       for(const p of ps){const q=p._r,u=q();let f=0;
-        if(u<p.pStart)f=q()<PFULL[p.pos]?1:(55+q()*25)/90;
-        else if(u<p.pStart+(1-p.pStart)*(p.pSubIn??CFG.pSub))f=(10+q()*20)/90;
+        if(u<p.pStart)f=q()<p.fr?1:clamp(p.so+gauss(q)*7,40,84)/90;
+        else if(u<p.pStart+(1-p.pStart)*(p.pSubIn??(p.pos==='GK'?.03:CFG.pSub)))f=clamp(p.si+gauss(q)*6,5,45)/90;
         p._f=f;p._lv=0}
       for(const [team,G] of [[H,gH],[A,gA]])for(let k=0;k<G;k++){
-        let u=r(),sc=null;for(const p of team){u-=p.gs*p._f;if(u<0){sc=p;break}}
+        let sc=null;
+        if(r()<PENF){let u=r();for(const p of team){u-=p.pk*p._f;if(u<0){sc=p;break}}if(sc){sc._lv++;continue}}
+        let u=r();for(const p of team){u-=p.gs*p._f;if(u<0){sc=p;break}}
         if(sc)sc._lv++;
         if(r()<.75){let v=r();for(const p of team){if(p===sc)continue;v-=p.as*p._f;if(v<0){p._lv++;break}}}
       }
@@ -550,6 +584,7 @@ function addCard(cid){
 /* ---------- render: equipas ---------- */
 const ICALC='<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><rect x="5" y="3" width="14" height="18" rx="2"/><path d="M8 7h8M8 11h2M12 11h0M16 11h0M8 15h2M12 15h0M16 15v3M8 18h2M12 18h0"/></svg>';
 const ITRASH='<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><path d="M4 7h16M9 7V4h6v3M6 7l1 13h10l1-13M10 11v6M14 11v6"/></svg>';
+const badges=p=>(p.pk>=.4?' <span class="bdg" title="Bate os penáltis da equipa ('+Math.round(p.pk*100)+'%)">PK</span>':'')+(p.sp>=2?' <span class="bdg" title="Bate bolas paradas: '+p.sp+' por 90 minutos">BP</span>':'');
 const muChip=f=>{const v=Math.round((f-1)*100);return `<span class="mu ${v>=3?'p':v<=-3?'n':'z'}" title="Ajuste ao adversário no All-Around">${v>0?'+':''}${v}%</span>`};
 function renderTeams(){
   let miss=1,n=0;
@@ -615,9 +650,9 @@ function renderTable(){
     const col=ppColor(p.mean);
     return `<tr class="${u?'used':''} ${S.sel===c.cid?'sel':''}" data-act="det" data-cid="${esc(c.cid)}"><td><button class="add" data-act="add" data-cid="${esc(c.cid)}" ${u?'disabled title="Já está numa equipa"':''} aria-label="Adicionar ${esc(p.name)}">+</button></td>
     <td class="dt"><b>${p.match.date}</b><span>${p.match.wd} ${p.match.time}</span></td>
-    <td><div class="nm">${p.av?`<img class="av" src="${esc(IMG(p.av))}" alt="" loading="lazy" onerror="this.remove()">`:''}<span class="pos ${p.pos}">${POSLBL[p.pos]}</span>${esc(p.name)}${c.rar?` <span class="rar r-${c.rar}">${RAR[c.rar]}${c.bonus?' +'+Math.round(c.bonus*100)+'%':''}</span>`:''}${g.n>1?` <span class="cnt" title="${g.n} cartas iguais, ${g.free} livres">×${g.free}/${g.n}</span>`:''}</div>
+    <td><div class="nm">${p.av?`<img class="av" src="${esc(IMG(p.av))}" alt="" loading="lazy" onerror="this.remove()">`:''}<span class="pos ${p.pos}">${POSLBL[p.pos]}</span>${esc(p.name)}${badges(p)}${c.rar?` <span class="rar r-${c.rar}">${RAR[c.rar]}${c.bonus?' +'+Math.round(c.bonus*100)+'%':''}</span>`:''}${g.n>1?` <span class="cnt" title="${g.n} cartas iguais, ${g.free} livres">×${g.free}/${g.n}</span>`:''}</div>
     <div class="subl"><i class="dot ${p.home?'h':'a'}"></i>${esc(p.club)} · ${p.home?'Casa':'Fora'} vs ${esc(p.opp)} · ${p.match.hasOdds?'vitória '+Math.round(p.winP*100)+'%':'sem odds'}</div></td>
-    <td class="num o" title="Fonte: ${p.src}">${Math.round(p.pStart*100)}%${p.src==='estimada'?'*':''}</td>
+    <td class="num o" title="Fonte: ${p.src}">${Math.round(p.pStart*100)}%${p.src==='estimada'?'*':p.src==='manual'?' ✎':''}</td>
     <td class="num"><span class="pill" style="background:${col};color:#0a0f14">${p.mean.toFixed(0)}</span></td>
     <td class="num"><span class="pill c">${p.q80.toFixed(0)}</span></td>
     <td class="num o">${cm(c).toFixed(1)}</td><td class="num o">${Math.round(p.pDec*100)}%</td><td class="num">${muChip(p.mf)}</td>
@@ -641,11 +676,14 @@ function renderDrawer(){
   <div class="dbody">
     <div class="kpis">
       <div class="kpi big"><b>${p.mean.toFixed(1)}</b><div><small>PROJEÇÃO (PP)</small><span class="tip">com bónus da carta: ${cm(c).toFixed(1)}</span></div></div>
-      <div class="kpi"><small>% TITULAR</small><b>${Math.round(p.pStart*100)}%</b><div class="tip">${p.src==='Oficial'?'onze oficial':p.src==='Sorare'?'do Sorare':'estimada'}</div></div>
+      <div class="kpi"><small>% TITULAR</small><b>${Math.round(p.pStart*100)}%</b><div class="tip">${p.src==='Oficial'?'onze oficial':p.src==='Sorare'?'do Sorare':p.src==='manual'?'definida por ti':'estimada'}</div></div>
       <div class="kpi"><small>Q20 – Q80</small><b>${p.q20.toFixed(0)}–${p.q80.toFixed(0)}</b></div>
       <div class="kpi"><small>DECISIVA (≥60)</small><b>${Math.round(p.pDec*100)}%</b></div>
       <div class="kpi"><small>${dfs?'BALIZA A ZEROS':'xG DA EQUIPA'}</small><b>${dfs?Math.round(p.cs*100)+'%':p.xgF.toFixed(2)}</b></div>
       <div class="kpi"><small>VITÓRIA</small><b>${m.hasOdds?Math.round(p.winP*100)+'%':'–'}</b></div>
+      <div class="kpi"><small>JOGA OS 90'</small><b>${Math.round(p.fr*100)}%</b><div class="tip">${p.starts} titularidades · sai ~${Math.round(p.so)}'</div></div>
+      <div class="kpi"><small>PENÁLTIS</small><b>${p.pk?Math.round(p.pk*100)+'%':'–'}</b><div class="tip">dos penáltis da equipa</div></div>
+      <div class="kpi"><small>BOLAS PARADAS</small><b>${p.sp||'–'}</b><div class="tip">por 90 minutos</div></div>
       <div class="kpi"><small>ADVERSÁRIO</small><b class="${p.mf>=1.03?'up':p.mf<=.97?'dn':''}">${p.mf>=1?'+':''}${Math.round((p.mf-1)*100)}%</b></div>
     </div>
     <div class="dsec"><h4>DISTRIBUIÇÃO DO SCORE (${NS} SIMULAÇÕES)</h4>
@@ -661,6 +699,9 @@ function renderDrawer(){
       <div class="kpi"><small>REMATES PERMITIDOS</small><b>${T.avg.shotsA}</b> ${muChip(T.sa)}</div>
       <div class="kpi"><small>POSSE DO ${esc(p.opp).toUpperCase()}</small><b>${T.avg.pos}%</b> ${muChip(T.pv)}</div></div>
       <div class="tip">Percentagens em relação à média da liga.</div></div>`:''}
+    <div class="dsec"><h4>% DE TITULAR</h4>
+      ${p.src==='Oficial'?`<div class="tip">Onze oficial já anunciado: ${p.lineup==='XI'?'titular':p.lineup==='Banco'?'no banco':'fora da ficha'}.</div>`:`<div class="ovr"><input type="number" id="ovr" min="0" max="100" step="5" value="${Math.round(p.pStart*100)}" aria-label="% de titular"><button class="btn" data-act="ovr" data-pid="${esc(p.id)}">Aplicar</button>${p.src==='manual'?`<button class="btn" data-act="ovrclr" data-pid="${esc(p.id)}">Repor estimativa</button>`:''}</div>
+      <div class="tip">Vê os onzes prováveis e escreve aqui a % em que acreditas: <a href="https://www.rotowire.com/soccer/lineups.php" target="_blank" rel="noopener">RotoWire</a> · <a href="https://www.google.com/search?q=${encodeURIComponent(p.club+' '+p.opp+' fotmob predicted lineup')}" target="_blank" rel="noopener">FotMob</a> · <a href="https://www.google.com/search?q=${encodeURIComponent(p.club+' '+p.opp+' flashscore lineups')}" target="_blank" rel="noopener">Flashscore</a> · <a href="https://sorare.com/football" target="_blank" rel="noopener">Sorare</a></div>`}</div>
     <div class="dsec"><h4>ÚLTIMOS 5 JOGOS</h4><div class="l5" style="height:44px;gap:6px">${p.last5.map(v=>`<i style="width:22px;height:${Math.max(4,v/100*44)}px;background:${v?ppColor(v):'#ff6b6b'}" title="${v}"></i>`).join('')}</div><div class="tip">Média L5 ${p.l5} · L15 ${p.l15}</div></div>
     <button class="btn pri" data-act="add" data-cid="${esc(c.cid)}" ${used?'disabled':''}>${used?'Já está numa equipa':`Adicionar à Team ${S.active+1}`}</button>
   </div>`;
@@ -721,6 +762,13 @@ document.addEventListener('click',e=>{
   const a=b.dataset.act,i=+b.dataset.i,T=S.teams;
   if(a==='det'){S.sel=b.dataset.cid;document.querySelectorAll('#tbody tr').forEach(r=>r.classList.toggle('sel',r.dataset.cid===S.sel));return renderDrawer()}
   if(a==='close'){S.sel=null;return renderDrawer()}
+  if(a==='ovr'||a==='ovrclr'){
+    const pid=b.dataset.pid,p=PLAYERS.find(x=>x.id===pid);if(!p)return;
+    if(a==='ovr'){const v=clamp(+$('#ovr').value||0,0,100);OVR[pid]=v;p.pStart=v/100;p.pSubIn=null;p.src='manual'}
+    else{delete OVR[pid];p.pStart=p.pEst;p.src=p.src0;toast(`${p.name}: estimativa reposta`)}
+    try{localStorage.setItem('sorare-set-builder-ovr',JSON.stringify(OVR))}catch(e){}
+    simulateAll();render();if(a==='ovr')toast(`${p.name}: titular a ${Math.round(p.pStart*100)}%`);return;
+  }
   if(a==='active')S.active=i;
   else if(a==='fold')T[i].open=!T[i].open;
   else if(a==='pick'){S.active=i;S.pos=b.dataset.s==='EX'?'ALL':b.dataset.s;S.page=0}
@@ -762,6 +810,7 @@ try{const u=localStorage.getItem(KEY+'-user');if(u&&GAL[u]){$('#userf').value=u;
 $('#userf').addEventListener('change',e=>{GCARDS=GAL[e.target.value]||[];try{localStorage.setItem(KEY+'-user',e.target.value)}catch(_){}S.page=0;render()});
 updD();
 render();
+window.SB={PLAYERS,MATCHES,CFG};
 }
 </script>
 </body>
