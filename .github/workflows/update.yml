@@ -2,20 +2,18 @@ name: Atualizar dados e publicar
 
 on:
   schedule:
-    - cron: '23 8 * * *'       # todos os dias às 08:23 (UTC): Sorare + odds
-    - cron: '23 14,20 * * *'   # 14:23 e 20:23 (UTC): só Sorare (poupa créditos das odds)
+    - cron: '23 * * * *'   # de hora em hora: jogos, onzes oficiais, lesões, galerias, forma
   workflow_dispatch:
     inputs:
       odds:
-        description: 'Atualizar também as odds (gasta ~8 créditos da The Odds API)'
+        description: 'Forçar a atualização das odds (gasta ~8 créditos da The Odds API)'
         type: boolean
-        default: true
+        default: false
   push:
     branches: [main]
-    paths-ignore: ['data/**']
 
 permissions:
-  contents: write
+  contents: read
   pages: write
   id-token: write
 
@@ -26,6 +24,7 @@ concurrency:
 jobs:
   update:
     runs-on: ubuntu-latest
+    timeout-minutes: 20
     environment:
       name: github-pages
       url: ${{ steps.deploy.outputs.page_url }}
@@ -36,22 +35,22 @@ jobs:
         with:
           python-version: '3.12'
 
+      - id: pages
+        uses: actions/configure-pages@v5
+
+      - name: Ir buscar os dados publicados antes (para reaproveitar as odds)
+        run: |
+          mkdir -p data
+          curl -fsSL "${{ steps.pages.outputs.base_url }}/data/data.json" -o data/data.json || echo "Ainda não há dados publicados"
+
+      # As odds só são atualizadas quando têm mais de 20 horas (≈ 1 vez por dia, ~250 dos 500 créditos/mês)
       - name: Ir buscar dados ao Sorare e às odds
         env:
           SORARE_API_KEY: ${{ secrets.SORARE_API_KEY }}
           ODDS_API_KEY: ${{ secrets.ODDS_API_KEY }}
-          WITH_ODDS: ${{ (github.event_name == 'workflow_dispatch' && inputs.odds) || github.event.schedule == '23 8 * * *' }}
+          FORCE_ODDS: ${{ github.event_name == 'workflow_dispatch' && inputs.odds }}
         run: |
-          if [ "$WITH_ODDS" = "true" ]; then python scripts/fetch_data.py --odds; else python scripts/fetch_data.py; fi
-
-      - name: Guardar os dados no repositório
-        run: |
-          git config user.name "github-actions[bot]"
-          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
-          git add data/data.json
-          git diff --cached --quiet || (git commit -m "Atualizar dados" && git push)
-
-      - uses: actions/configure-pages@v5
+          if [ "$FORCE_ODDS" = "true" ]; then python scripts/fetch_data.py --odds; else python scripts/fetch_data.py --odds-if-older 20; fi
 
       - uses: actions/upload-pages-artifact@v3
         with:

@@ -136,6 +136,26 @@ def fetch_games(set_slug, days):
     return sorted(games.values(), key=lambda g: g["t"])
 
 
+def fetch_lineups(games):
+    """Onzes oficiais (quando já foram anunciados): por jogo, titulares e suplentes de cada equipa."""
+    form = "{ startingLineupAvailable startingLineup{ slug } bench{ slug } }"
+    out = {}
+    for ch in chunks(games, 10):
+        q = "{ football { " + " ".join(
+            f'g{i}: game(id:"{g["id"].split(":")[-1]}"){{ id homeFormation{form} awayFormation{form} }}'
+            for i, g in enumerate(ch)) + " } }"
+        for v in gql(q)["football"].values():
+            lu = {}
+            for side in ("home", "away"):
+                f = v.get(side + "Formation") or {}
+                if f.get("startingLineupAvailable"):
+                    lu[side] = {"st": [p["slug"] for row in f["startingLineup"] for p in row],
+                                "bn": [p["slug"] for p in f.get("bench") or []]}
+            if lu:
+                out[v["id"]] = lu
+    return out
+
+
 # ---------------------------------------------------------------- Sorare: clubes (plantel + estatísticas recentes)
 
 def fetch_clubs(club_slugs):
@@ -422,6 +442,8 @@ def fetch_odds(games):
 
 def main():
     with_odds = "--odds" in sys.argv
+    if "--odds-if-older" in sys.argv:
+        hours = float(sys.argv[sys.argv.index("--odds-if-older") + 1])
     if not SKEY:
         sys.exit("Falta a variável SORARE_API_KEY")
     prev = {}
@@ -431,10 +453,21 @@ def main():
         except ValueError:
             prev = {}
 
+    if "--odds-if-older" in sys.argv:
+        last = prev.get("oddsAt")
+        age = (datetime.now(timezone.utc) - datetime.fromisoformat(last.replace("Z", "+00:00"))).total_seconds() / 3600 if last else 1e9
+        with_odds = with_odds or age >= hours
+        log(f"Odds com {age:.1f} h" + (" -> atualizar" if with_odds else " -> manter"))
+
     st = fetch_set()
     log("Set atual:", st["name"])
     games = fetch_games(st["slug"], CFG.get("days", 8))
     log("Jogos:", len(games))
+    lineups = fetch_lineups(games)
+    log("Onzes oficiais já anunciados:", len(lineups), "jogos")
+    for g in games:
+        if g["id"] in lineups:
+            g["lu"] = lineups[g["id"]]
     club_league = {}
     for g in games:
         for k in ("home", "away"):

@@ -5,7 +5,7 @@ Site para escolher equipas do modo **Sorare Set** (Hot Streaks): projeção de c
 ## Como funciona
 
 - `scripts/fetch_data.py` vai buscar os jogos do Set atual, os jogadores, as galerias e as odds, e escreve `data/data.json`.
-- O GitHub Actions (`.github/workflows/update.yml`) corre o script 3 vezes por dia (odds só 1 vez, para caber nos 500 créditos/mês do plano grátis) e publica o site no GitHub Pages.
+- O GitHub Actions (`.github/workflows/update.yml`) corre o script de hora em hora (odds só quando têm mais de 20 h, para caber nos 500 créditos/mês do plano grátis) e publica o site no GitHub Pages. Os dados não ficam no repositório: cada execução vai buscar os dados publicados antes (para reaproveitar as odds) e publica os novos.
 - `index.html` é o site: carrega o `data/data.json` e faz toda a simulação no browser.
 
 ## Configuração
