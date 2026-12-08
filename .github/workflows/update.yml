@@ -2,11 +2,11 @@ name: Atualizar dados e publicar
 
 on:
   schedule:
-    - cron: '23 * * * *'   # de hora em hora: jogos, onzes oficiais, lesões, galerias, forma
+    - cron: '23 * * * *'   # de hora em hora: jogos, onzes oficiais, lesões, galerias, forma, odds do Sorare
   workflow_dispatch:
     inputs:
       odds:
-        description: 'Forçar a atualização das odds (gasta ~8 créditos da The Odds API)'
+        description: 'Forçar a atualização das odds da The Odds API (gasta créditos)'
         type: boolean
         default: false
   push:
@@ -22,12 +22,9 @@ concurrency:
   cancel-in-progress: false
 
 jobs:
-  update:
+  build:
     runs-on: ubuntu-latest
     timeout-minutes: 20
-    environment:
-      name: github-pages
-      url: ${{ steps.deploy.outputs.page_url }}
     steps:
       - uses: actions/checkout@v4
 
@@ -43,7 +40,7 @@ jobs:
           mkdir -p data
           curl -fsSL "${{ steps.pages.outputs.base_url }}/data/data.json" -o data/data.json || echo "Ainda não há dados publicados"
 
-      # As odds só são atualizadas quando têm mais de 20 horas (≈ 1 vez por dia, ~250 dos 500 créditos/mês)
+      # As odds da The Odds API só são atualizadas quando têm mais de 20 horas (~1 vez por dia)
       - name: Ir buscar dados ao Sorare e às odds
         env:
           SORARE_API_KEY: ${{ secrets.SORARE_API_KEY }}
@@ -52,9 +49,31 @@ jobs:
         run: |
           if [ "$FORCE_ODDS" = "true" ]; then python scripts/fetch_data.py --odds; else python scripts/fetch_data.py --odds-if-older 20; fi
 
-      - uses: actions/upload-pages-artifact@v3
-        with:
-          path: '.'
+      - name: Preparar a pasta do site
+        run: |
+          mkdir -p _site
+          cp index.html _site/
+          cp -r data _site/
 
+      - uses: actions/upload-pages-artifact@v4
+        with:
+          path: _site
+
+  # A publicação fica num job à parte (como recomenda o GitHub) e tenta uma segunda vez se a primeira falhar
+  deploy:
+    needs: build
+    runs-on: ubuntu-latest
+    environment:
+      name: github-pages
+      url: ${{ steps.deploy.outputs.page_url || steps.deploy2.outputs.page_url }}
+    steps:
       - id: deploy
+        uses: actions/deploy-pages@v4
+        continue-on-error: true
+
+      - if: steps.deploy.outcome == 'failure'
+        run: sleep 60
+
+      - id: deploy2
+        if: steps.deploy.outcome == 'failure'
         uses: actions/deploy-pages@v4
